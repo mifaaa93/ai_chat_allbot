@@ -10,6 +10,7 @@ from pathlib import Path
 from telebot import types
 from telebot.async_telebot import AsyncTeleBot
 
+from config import BOT_API_DATA_DIR, CONTAINER_API_DIR, TELEGRAM_BOT_TOKEN
 from llm.archive import ZipError, extract_zip
 from llm.transcribe import Transcriber
 from models_catalog import supports_vision
@@ -71,8 +72,40 @@ def units_status(units: list[list]) -> str:
     return batch_status_label(flat)
 
 
+def resolve_api_file(file_path: str) -> Path | None:
+    if not file_path:
+        return None
+    raw = Path(file_path)
+    candidates = [raw]
+    if BOT_API_DATA_DIR:
+        try:
+            rel = raw.relative_to(CONTAINER_API_DIR)
+            candidates.append(BOT_API_DATA_DIR / rel)
+        except ValueError:
+            candidates.append(BOT_API_DATA_DIR / file_path.lstrip("/"))
+            if TELEGRAM_BOT_TOKEN:
+                candidates.append(BOT_API_DATA_DIR / TELEGRAM_BOT_TOKEN / file_path.lstrip("/"))
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
 async def download_file(tg: AsyncTeleBot, file_id: str) -> tuple[bytes, str]:
-    info = await tg.get_file(file_id)
+    try:
+        info = await tg.get_file(file_id)
+    except Exception as exc:
+        text = str(exc).lower()
+        if "file is too big" in text:
+            raise RuntimeError(
+                "Файл слишком большой для облачного Telegram API. Бот должен ходить в локальный Bot API."
+            ) from exc
+        raise
+    local = resolve_api_file(info.file_path or "")
+    if local is not None:
+        log.info("voice file local path=%s bytes=%s", local, local.stat().st_size)
+        data = await asyncio.to_thread(local.read_bytes)
+        return data, local.name
     data = await tg.download_file(info.file_path)
     name = Path(info.file_path or "file").name
     return data, name

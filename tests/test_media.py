@@ -1,8 +1,14 @@
 import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from bot.media import album_payload, batch_status_label, status_label, user_payload, zip_to_content
+from telebot.asyncio_helper import ApiTelegramException
+
+from bot.media import (
+    album_payload, batch_status_label, download_file, resolve_api_file,
+    status_label, user_payload, zip_to_content,
+)
 from llm.archive import build_zip
 
 
@@ -97,5 +103,49 @@ def test_video_note_extracts_audio_then_transcribes():
         extract.assert_called_once_with(b"mp4-bytes", ".mp4")
         transcribe.assert_called_once_with(b"OggS", ".ogg", 12)
         assert content == "Кружок: привет из кружка"
+
+    asyncio.run(scenario())
+
+
+def test_resolve_api_file_maps_container_path(tmp_path, monkeypatch):
+    token_dir = tmp_path / "token" / "documents"
+    token_dir.mkdir(parents=True)
+    target = token_dir / "file.mp3"
+    target.write_bytes(b"x")
+    monkeypatch.setattr("bot.media.BOT_API_DATA_DIR", tmp_path)
+    monkeypatch.setattr("bot.media.CONTAINER_API_DIR", Path("/var/lib/telegram-bot-api"))
+    found = resolve_api_file("/var/lib/telegram-bot-api/token/documents/file.mp3")
+    assert found == target
+
+
+def test_download_file_reads_local_disk(tmp_path):
+    stored = tmp_path / "file.mp3"
+    stored.write_bytes(b"audio-bytes")
+    tg = AsyncMock()
+    tg.get_file = AsyncMock(return_value=SimpleNamespace(file_path=str(stored)))
+
+    async def scenario():
+        data, name = await download_file(tg, "id")
+        assert data == b"audio-bytes"
+        assert name == "file.mp3"
+        tg.download_file.assert_not_called()
+
+    asyncio.run(scenario())
+
+
+def test_download_file_too_big_is_user_error():
+    tg = AsyncMock()
+    tg.get_file = AsyncMock(side_effect=ApiTelegramException(
+        "getFile", None,
+        {"error_code": 400, "description": "Bad Request: file is too big"},
+    ))
+
+    async def scenario():
+        try:
+            await download_file(tg, "id")
+        except RuntimeError as exc:
+            assert "слишком большой" in str(exc)
+        else:
+            raise AssertionError("expected RuntimeError")
 
     asyncio.run(scenario())

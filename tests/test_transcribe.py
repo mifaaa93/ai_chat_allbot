@@ -77,6 +77,18 @@ def test_groq_upload_renames_oga_to_ogg():
     assert groq_upload_name(b"not-ogg", ".aac") is None
 
 
+def test_groq_compresses_when_over_limit():
+    with patch("llm.transcribe.GROQ_API_KEY", "gsk_test"):
+        transcriber = Transcriber()
+    with patch("llm.transcribe.MAX_STT_BYTES", 10):
+        with patch.object(transcriber, "extract_audio", return_value=(b"OggSsmall", ".ogg")) as extract:
+            payload, name, mime = transcriber.prepare_upload(b"OggS" + b"x" * 20, ".oga")
+    extract.assert_called_once()
+    assert payload == b"OggSsmall"
+    assert name == "voice.ogg"
+    assert mime == "audio/ogg"
+
+
 def test_groq_sends_oga_as_ogg_without_ffmpeg():
     with patch("llm.transcribe.GROQ_API_KEY", "gsk_test"):
         transcriber = Transcriber()

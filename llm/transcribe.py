@@ -89,7 +89,10 @@ class Transcriber:
         suffix = (suffix or ".mp4").lower()
         if not suffix.startswith("."):
             suffix = "." + suffix
-        if suffix not in {".mp4", ".mpeg", ".mov", ".webm", ".mkv", ".3gp", ".avi"}:
+        if suffix not in {
+            ".mp4", ".mpeg", ".mov", ".webm", ".mkv", ".3gp", ".avi",
+            ".mp3", ".m4a", ".ogg", ".oga", ".opus", ".wav", ".aac", ".flac",
+        }:
             suffix = ".mp4"
         with tempfile.TemporaryDirectory(prefix="tg-circle-") as folder:
             source = Path(folder) / f"input{suffix}"
@@ -131,12 +134,16 @@ class Transcriber:
             suffix = "." + suffix
         if self.provider == "groq":
             mapped = groq_upload_name(audio, suffix)
-            if mapped is not None:
-                if len(audio) > MAX_STT_BYTES:
-                    raise RuntimeError("Голосовое больше лимита 25 МБ.")
+            if mapped is not None and len(audio) <= MAX_STT_BYTES:
                 name, mime = mapped
                 log.info("voice upload provider=groq file=%s bytes=%s ffmpeg=skip", name, len(audio))
                 return audio, name, mime
+            if mapped is not None:
+                log.info("voice upload provider=groq bytes=%s over_limit, compress to ogg", len(audio))
+                audio, suffix = self.extract_audio(audio, suffix)
+                if len(audio) > MAX_STT_BYTES:
+                    raise RuntimeError("Голосовое больше лимита 25 МБ даже после сжатия.")
+                return audio, "voice.ogg", "audio/ogg"
         wav = self.convert_to_wav(audio, suffix)
         return wav, "voice.wav", "audio/wav"
 

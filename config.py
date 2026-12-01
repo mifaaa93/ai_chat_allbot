@@ -13,6 +13,29 @@ ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+
+
+def _normalize_bot_api_url(url: str | None, kind: str) -> str | None:
+    if not url:
+        return None
+    if "{0}" in url and "{1}" in url:
+        return url
+    url = url.rstrip("/")
+    if kind == "api":
+        if url.endswith("/bot"):
+            return url + "{0}/{1}"
+        return url + "/bot{0}/{1}"
+    if url.endswith("/file/bot"):
+        return url + "{0}/{1}"
+    return url + "/file/bot{0}/{1}"
+
+
+BOT_API_URL = _normalize_bot_api_url(os.getenv("BOT_API_URL", "").strip() or None, "api")
+BOT_API_FILE_URL = _normalize_bot_api_url(os.getenv("BOT_API_FILE_URL", "").strip() or None, "file")
+_api_data = os.getenv("BOT_API_DATA_DIR", "").strip()
+BOT_API_DATA_DIR = Path(_api_data).expanduser().resolve() if _api_data else None
+CONTAINER_API_DIR = Path("/var/lib/telegram-bot-api")
+USE_LOCAL_API = bool(BOT_API_URL)
 CVC_API_KEY = os.getenv("CVC_API_KEY", "").strip()
 CVC_BASE_URL = os.getenv("CVC_BASE_URL", "https://ru.cheapvibecode.ru/v1").strip().rstrip("/")
 CVC_MODEL = os.getenv("CVC_MODEL", "gpt-6-luna").strip()
