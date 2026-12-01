@@ -27,6 +27,38 @@ MAX_ZIP_IMAGES = 8
 _transcriber = Transcriber()
 
 
+def incoming_media_summary(message) -> str:
+    media = (
+        getattr(message, "voice", None)
+        or getattr(message, "audio", None)
+        or getattr(message, "video_note", None)
+        or getattr(message, "video", None)
+        or getattr(message, "document", None)
+    )
+    photos = getattr(message, "photo", None) or []
+    if media is None and photos:
+        media = photos[-1]
+    if media is None:
+        return ""
+    parts: list[str] = []
+    file_id = getattr(media, "file_id", None)
+    if file_id:
+        parts.append(f"file_id={file_id}")
+    size = getattr(media, "file_size", None)
+    if size is not None:
+        parts.append(f"file_size={size}")
+    duration = getattr(media, "duration", None)
+    if duration is not None:
+        parts.append(f"duration={duration}")
+    name = getattr(media, "file_name", None)
+    if name:
+        parts.append(f"name={name}")
+    mime = getattr(media, "mime_type", None)
+    if mime:
+        parts.append(f"mime={mime}")
+    return " ".join(parts)
+
+
 def status_label(message: types.Message) -> str:
     if message.video_note:
         return "Слушаю кружок…"

@@ -18,7 +18,7 @@ from bot.delivery import (
     send_generated_image,
     send_status,
 )
-from bot.media import unit_payload, units_status
+from bot.media import incoming_media_summary, unit_payload, units_status
 from bot.progress import TurnStatus, retry_label, tool_done_label, tool_label
 from bot.queue import AlbumGate, ChatWork, combine_user_contents, content_preview
 from config import HEARTBEAT_SECONDS, allowed_user_ids
@@ -280,10 +280,12 @@ def register(tg: AsyncTeleBot) -> None:
         user = message.from_user
         if user is None or not allowed(user.id):
             return
+        extra = incoming_media_summary(message)
         log.info(
-            "incoming chat_id=%s user_id=%s content=%s group=%s",
+            "incoming chat_id=%s user_id=%s content=%s group=%s%s",
             message.chat.id, user.id, message.content_type,
             getattr(message, "media_group_id", None),
+            f" {extra}" if extra else "",
         )
         batch = await _albums.take(message)
         if not batch:

@@ -6,10 +6,39 @@ from unittest.mock import AsyncMock, patch
 from telebot.asyncio_helper import ApiTelegramException
 
 from bot.media import (
-    album_payload, batch_status_label, download_file, resolve_api_file,
-    status_label, user_payload, zip_to_content,
+    album_payload, batch_status_label, download_file, incoming_media_summary,
+    resolve_api_file, status_label, user_payload, zip_to_content,
 )
 from llm.archive import build_zip
+
+
+def test_incoming_media_summary_audio():
+    message = SimpleNamespace(
+        voice=None,
+        audio=SimpleNamespace(
+            file_id="AgFILE",
+            file_size=34_567_890,
+            duration=3600,
+            file_name="hour.m4a",
+            mime_type="audio/mp4",
+        ),
+        video_note=None,
+        video=None,
+        document=None,
+        photo=None,
+    )
+    text = incoming_media_summary(message)
+    assert "file_id=AgFILE" in text
+    assert "file_size=34567890" in text
+    assert "duration=3600" in text
+    assert "name=hour.m4a" in text
+
+
+def test_incoming_media_summary_text_empty():
+    message = SimpleNamespace(
+        voice=None, audio=None, video_note=None, video=None, document=None, photo=None,
+    )
+    assert incoming_media_summary(message) == ""
 
 
 def test_voice_status_label():
